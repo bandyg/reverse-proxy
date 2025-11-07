@@ -1,0 +1,226 @@
+{
+  "info": {
+    "name": "Service Proxy APIs",
+    "_postman_id": "a1b2c3d4-e5f6-7890-1234-56789abcdeff",
+    "description": "完整的 API 集合，包含网关与各后端服务（A/B/C）的接口定义，带示例与多环境变量配置。",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// 根据 ENV 变量设置 base_url 变量，支持 开发/测试/生产 环境",
+          "const env = pm.environment.get('ENV') || pm.collectionVariables.get('ENV') || 'development';",
+          "function set(k, v){ pm.variables.set(k, v); pm.collectionVariables.set(k, v); }",
+          "if (env === 'development') {",
+          "  set('base_url_gateway', 'http://localhost:3000');",
+          "  set('base_url_service_A', 'http://localhost:4000');",
+          "  set('base_url_service_B', 'http://localhost:4001');",
+          "  set('base_url_service_C', 'http://localhost:4002');",
+          "} else if (env === 'test') {",
+          "  set('base_url_gateway', 'https://test.example.com');",
+          "  set('base_url_service_A', 'https://test-a.example.com');",
+          "  set('base_url_service_B', 'https://test-b.example.com');",
+          "  set('base_url_service_C', 'https://test-c.example.com');",
+          "} else if (env === 'production') {",
+          "  set('base_url_gateway', 'https://api.example.com');",
+          "  set('base_url_service_A', 'https://a.example.com');",
+          "  set('base_url_service_B', 'https://b.example.com');",
+          "  set('base_url_service_C', 'https://c.example.com');",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    { "key": "ENV", "value": "development", "type": "string" },
+    { "key": "jwt_token", "value": "{{JWT_TOKEN}}", "type": "string" },
+    { "key": "base_url_gateway", "value": "http://localhost:3000", "type": "string" },
+    { "key": "base_url_service_A", "value": "http://localhost:4000", "type": "string" },
+    { "key": "base_url_service_B", "value": "http://localhost:4001", "type": "string" },
+    { "key": "base_url_service_C", "value": "http://localhost:4002", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "Gateway",
+      "description": "主服务网关（端口 3000），通过 Authorization 进行JWT鉴权，代理到后端 A/B/C 服务。",
+      "item": [
+        {
+          "name": "GET /health",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{base_url_gateway}}/health",
+            "description": "健康检查接口，需要鉴权。返回 'OK'。"
+          },
+          "response": [
+            { "name": "200 OK", "originalRequest": { "method": "GET", "url": "{{base_url_gateway}}/health" }, "status": "OK", "code": 200, "body": "OK" },
+            { "name": "401 Unauthorized", "originalRequest": { "method": "GET", "url": "{{base_url_gateway}}/health" }, "status": "Unauthorized", "code": 401, "body": "Access Denied: No Token Provided!" }
+          ]
+        },
+        {
+          "name": "GET /ping",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": "{{base_url_gateway}}/ping",
+            "description": "简单连通性测试，需要鉴权。返回 'pong'。"
+          },
+          "response": [
+            { "name": "200 OK", "status": "OK", "code": 200, "body": "pong" },
+            { "name": "401 Unauthorized", "status": "Unauthorized", "code": 401, "body": "Access Denied: No Token Provided!" }
+          ]
+        },
+        {
+          "name": "GET /",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" }
+            ],
+            "url": "{{base_url_gateway}}/",
+            "description": "根路径代理，根据 WHICH_SERVICE 环境变量转发至 A/B/C 服务。"
+          },
+          "response": [
+            { "name": "200 OK (Service B/C/A)", "status": "OK", "code": 200, "body": "Service A|B|C" },
+            { "name": "503 Service Unavailable (Breaker Fallback)", "status": "Service Unavailable", "code": 503, "body": "Service unavailable" },
+            { "name": "401 Unauthorized", "status": "Unauthorized", "code": 401, "body": "Access Denied: No Token Provided!" }
+          ]
+        },
+        {
+          "name": "B: GET /send1",
+          "request": {
+            "method": "GET",
+            "header": [ { "key": "Authorization", "value": "Bearer {{jwt_token}}" } ],
+            "url": "{{base_url_gateway}}/send1",
+            "description": "通过网关代理到服务 B 的 /send1 (GET)。"
+          },
+          "response": [
+            { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"B\", \n  \"action\": \"send1:get\"\n}" },
+            { "name": "401 Unauthorized", "status": "Unauthorized", "code": 401, "body": "Access Denied: No Token Provided!" }
+          ]
+        },
+        {
+          "name": "B: POST /send1",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{jwt_token}}" },
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"data\": \"example\"\n}"
+            },
+            "url": "{{base_url_gateway}}/send1",
+            "description": "通过网关代理到服务 B 的 /send1 (POST)。"
+          },
+          "response": [
+            { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"B\", \n  \"action\": \"send1:post\", \n  \"body\": { \"data\": \"example\" }\n}" },
+            { "name": "401 Unauthorized", "status": "Unauthorized", "code": 401, "body": "Access Denied: No Token Provided!" }
+          ]
+        },
+        {
+          "name": "B: GET /send2",
+          "request": { "method": "GET", "header": [ { "key": "Authorization", "value": "Bearer {{jwt_token}}" } ], "url": "{{base_url_gateway}}/send2", "description": "代理到服务 B 的 /send2 (GET)。" },
+          "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"B\", \n  \"action\": \"send2:get\"\n}" }, { "name": "401 Unauthorized", "status": "Unauthorized", "code": 401, "body": "Access Denied: No Token Provided!" } ]
+        },
+        {
+          "name": "B: POST /send2",
+          "request": { "method": "POST", "header": [ { "key": "Authorization", "value": "Bearer {{jwt_token}}" }, { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"data\": \"example2\"\n}" }, "url": "{{base_url_gateway}}/send2", "description": "代理到服务 B 的 /send2 (POST)。" },
+          "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"B\", \n  \"action\": \"send2:post\", \n  \"body\": { \"data\": \"example2\" }\n}" }, { "name": "401 Unauthorized", "status": "Unauthorized", "code": 401, "body": "Access Denied: No Token Provided!" } ]
+        },
+        {
+          "name": "B: GET /get",
+          "request": { "method": "GET", "header": [ { "key": "Authorization", "value": "Bearer {{jwt_token}}" } ], "url": "{{base_url_gateway}}/get", "description": "代理到服务 B 的 /get (GET)。对应配置中的 '^/getc' -> '/get'（当前代理未做重写，直接透传）。" },
+          "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"B\", \n  \"action\": \"get\"\n}" }, { "name": "401 Unauthorized", "status": "Unauthorized", "code": 401, "body": "Access Denied: No Token Provided!" } ]
+        },
+        {
+          "name": "B: GET /download",
+          "request": { "method": "GET", "header": [ { "key": "Authorization", "value": "Bearer {{jwt_token}}" } ], "url": "{{base_url_gateway}}/download", "description": "代理到服务 B 的 /download (GET)。返回纯文本。" },
+          "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "download from B" }, { "name": "401 Unauthorized", "status": "Unauthorized", "code": 401, "body": "Access Denied: No Token Provided!" } ]
+        },
+        {
+          "name": "B: GET /query",
+          "request": { "method": "GET", "header": [ { "key": "Authorization", "value": "Bearer {{jwt_token}}" } ], "url": "{{base_url_gateway}}/query?foo=bar&num=1", "description": "代理到服务 B 的 /query (GET)。返回查询参数。" },
+          "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"B\", \n  \"query\": { \"foo\": \"bar\", \"num\": \"1\" }\n}" }, { "name": "401 Unauthorized", "status": "Unauthorized", "code": 401, "body": "Access Denied: No Token Provided!" } ]
+        },
+        {
+          "name": "C: GET /send1",
+          "request": { "method": "GET", "header": [ { "key": "Authorization", "value": "Bearer {{jwt_token}}" } ], "url": "{{base_url_gateway}}/send1", "description": "代理到服务 C 的 /send1 (GET)。" },
+          "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"C\", \n  \"action\": \"send1:get\"\n}" }, { "name": "401 Unauthorized", "status": "Unauthorized", "code": 401, "body": "Access Denied: No Token Provided!" } ]
+        },
+        {
+          "name": "C: POST /send1",
+          "request": { "method": "POST", "header": [ { "key": "Authorization", "value": "Bearer {{jwt_token}}" }, { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"data\": \"example\"\n}" }, "url": "{{base_url_gateway}}/send1", "description": "代理到服务 C 的 /send1 (POST)。" },
+          "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"C\", \n  \"action\": \"send1:post\", \n  \"body\": { \"data\": \"example\" }\n}" }, { "name": "401 Unauthorized", "status": "Unauthorized", "code": 401, "body": "Access Denied: No Token Provided!" } ]
+        },
+        {
+          "name": "C: GET /send2",
+          "request": { "method": "GET", "header": [ { "key": "Authorization", "value": "Bearer {{jwt_token}}" } ], "url": "{{base_url_gateway}}/send2", "description": "代理到服务 C 的 /send2 (GET)。" },
+          "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"C\", \n  \"action\": \"send2:get\"\n}" }, { "name": "401 Unauthorized", "status": "Unauthorized", "code": 401, "body": "Access Denied: No Token Provided!" } ]
+        },
+        {
+          "name": "C: POST /send2",
+          "request": { "method": "POST", "header": [ { "key": "Authorization", "value": "Bearer {{jwt_token}}" }, { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"data\": \"example2\"\n}" }, "url": "{{base_url_gateway}}/send2", "description": "代理到服务 C 的 /send2 (POST)。" },
+          "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"C\", \n  \"action\": \"send2:post\", \n  \"body\": { \"data\": \"example2\" }\n}" }, { "name": "401 Unauthorized", "status": "Unauthorized", "code": 401, "body": "Access Denied: No Token Provided!" } ]
+        },
+        {
+          "name": "C: POST /new",
+          "request": { "method": "POST", "header": [ { "key": "Authorization", "value": "Bearer {{jwt_token}}" }, { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"title\": \"hello\"\n}" }, "url": "{{base_url_gateway}}/new", "description": "代理到服务 C 的 /new (POST)。" },
+          "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"C\", \n  \"action\": \"new:post\", \n  \"body\": { \"title\": \"hello\" }\n}" }, { "name": "401 Unauthorized", "status": "Unauthorized", "code": 401, "body": "Access Denied: No Token Provided!" } ]
+        },
+        {
+          "name": "C: GET /c",
+          "request": { "method": "GET", "header": [ { "key": "Authorization", "value": "Bearer {{jwt_token}}" } ], "url": "{{base_url_gateway}}/c", "description": "代理到服务 C 的 /c (GET)。" },
+          "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"C\", \n  \"action\": \"c:get\"\n}" }, { "name": "401 Unauthorized", "status": "Unauthorized", "code": 401, "body": "Access Denied: No Token Provided!" } ]
+        }
+      ]
+    },
+    {
+      "name": "Service A",
+      "description": "后端服务 A（端口 4000），提供基础连通性接口。",
+      "item": [
+        { "name": "GET /", "request": { "method": "GET", "url": "{{base_url_service_A}}/", "description": "返回 'Service A'。" }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "Service A" }, { "name": "404 Not Found", "status": "Not Found", "code": 404, "body": "Not Found" } ] },
+        { "name": "GET /ping", "request": { "method": "GET", "url": "{{base_url_service_A}}/ping", "description": "返回 'pong A'。" }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "pong A" }, { "name": "404 Not Found", "status": "Not Found", "code": 404, "body": "Not Found" } ] }
+      ]
+    },
+    {
+      "name": "Service B",
+      "description": "后端服务 B（端口 4001），实现 /ping、/send1、/send2、/get、/download、/query。",
+      "item": [
+        { "name": "GET /", "request": { "method": "GET", "url": "{{base_url_service_B}}/", "description": "返回 'Service B'。" }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "Service B" }, { "name": "404 Not Found", "status": "Not Found", "code": 404, "body": "Not Found" } ] },
+        { "name": "GET /ping", "request": { "method": "GET", "url": "{{base_url_service_B}}/ping", "description": "返回 'pong B'。" }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "pong B" }, { "name": "404 Not Found", "status": "Not Found", "code": 404, "body": "Not Found" } ] },
+        { "name": "GET /send1", "request": { "method": "GET", "url": "{{base_url_service_B}}/send1", "description": "返回 JSON。" }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"B\", \n  \"action\": \"send1:get\"\n}" }, { "name": "404 Not Found", "status": "Not Found", "code": 404, "body": "Not Found" } ] },
+        { "name": "POST /send1", "request": { "method": "POST", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"data\": \"example\"\n}" }, "url": "{{base_url_service_B}}/send1", "description": "接收 JSON 并返回 JSON。" }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"B\", \n  \"action\": \"send1:post\", \n  \"body\": { \"data\": \"example\" }\n}" }, { "name": "404 Not Found", "status": "Not Found", "code": 404, "body": "Not Found" } ] },
+        { "name": "GET /send2", "request": { "method": "GET", "url": "{{base_url_service_B}}/send2" }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"B\", \n  \"action\": \"send2:get\"\n}" } ] },
+        { "name": "POST /send2", "request": { "method": "POST", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"data\": \"example2\"\n}" }, "url": "{{base_url_service_B}}/send2" }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"B\", \n  \"action\": \"send2:post\", \n  \"body\": { \"data\": \"example2\" }\n}" } ] },
+        { "name": "GET /get", "request": { "method": "GET", "url": "{{base_url_service_B}}/get" }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"B\", \n  \"action\": \"get\"\n}" } ] },
+        { "name": "GET /download", "request": { "method": "GET", "url": "{{base_url_service_B}}/download" }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "download from B" } ] },
+        { "name": "GET /query", "request": { "method": "GET", "url": "{{base_url_service_B}}/query?foo=bar&num=1" }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"B\", \n  \"query\": { \"foo\": \"bar\", \"num\": \"1\" }\n}" } ] }
+      ]
+    },
+    {
+      "name": "Service C",
+      "description": "后端服务 C（端口 4002），实现 /ping、/send1、/send2、/new、/c。",
+      "item": [
+        { "name": "GET /", "request": { "method": "GET", "url": "{{base_url_service_C}}/", "description": "返回 'Service C'。" }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "Service C" }, { "name": "404 Not Found", "status": "Not Found", "code": 404, "body": "Not Found" } ] },
+        { "name": "GET /ping", "request": { "method": "GET", "url": "{{base_url_service_C}}/ping", "description": "返回 'pong C'。" }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "pong C" }, { "name": "404 Not Found", "status": "Not Found", "code": 404, "body": "Not Found" } ] },
+        { "name": "GET /send1", "request": { "method": "GET", "url": "{{base_url_service_C}}/send1", "description": "返回 JSON。" }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"C\", \n  \"action\": \"send1:get\"\n}" } ] },
+        { "name": "POST /send1", "request": { "method": "POST", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"data\": \"example\"\n}" }, "url": "{{base_url_service_C}}/send1", "description": "接收 JSON 并返回 JSON。" }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"C\", \n  \"action\": \"send1:post\", \n  \"body\": { \"data\": \"example\" }\n}" } ] },
+        { "name": "GET /send2", "request": { "method": "GET", "url": "{{base_url_service_C}}/send2" }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"C\", \n  \"action\": \"send2:get\"\n}" } ] },
+        { "name": "POST /send2", "request": { "method": "POST", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"data\": \"example2\"\n}" }, "url": "{{base_url_service_C}}/send2" }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"C\", \n  \"action\": \"send2:post\", \n  \"body\": { \"data\": \"example2\" }\n}" } ] },
+        { "name": "POST /new", "request": { "method": "POST", "header": [ { "key": "Content-Type", "value": "application/json" } ], "body": { "mode": "raw", "raw": "{\n  \"title\": \"hello\"\n}" }, "url": { "raw": "{{base_url_service_C}}/new" } }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"C\", \n  \"action\": \"new:post\", \n  \"body\": { \"title\": \"hello\" }\n}" } ] },
+        { "name": "GET /c", "request": { "method": "GET", "url": { "raw": "{{base_url_service_C}}/c" } }, "response": [ { "name": "200 OK", "status": "OK", "code": 200, "body": "{\n  \"ok\": true, \n  \"from\": \"C\", \n  \"action\": \"c:get\"\n}" } ] }
+      ]
+    }
+  ]
+}
